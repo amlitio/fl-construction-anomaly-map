@@ -1,0 +1,88 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "5432:5432"
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+      - ./db/migrations:/docker-entrypoint-initdb.d
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      MAP_DEFAULT_BBOX: ${MAP_DEFAULT_BBOX}
+      DBPR_CACHE_TTL_HOURS: ${DBPR_CACHE_TTL_HOURS}
+      MDC_ARCGIS_URL: ${MDC_ARCGIS_URL}
+      MIAMI_ARCGIS_URL: ${MIAMI_ARCGIS_URL}
+      TASKS_REDIS_URL: ${TASKS_REDIS_URL}
+      ADMIN_API_KEY: ${ADMIN_API_KEY}
+      LLM_PROVIDER: ${LLM_PROVIDER}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL}
+      OPENAI_MODEL: ${OPENAI_MODEL}
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+      - redis
+
+  worker:
+    build: ./backend
+    command: ["celery","-A","app.worker.celery_app","worker","--loglevel=INFO"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      MDC_ARCGIS_URL: ${MDC_ARCGIS_URL}
+      MIAMI_ARCGIS_URL: ${MIAMI_ARCGIS_URL}
+      TASKS_REDIS_URL: ${TASKS_REDIS_URL}
+      ADMIN_API_KEY: ${ADMIN_API_KEY}
+      DBPR_CACHE_TTL_HOURS: ${DBPR_CACHE_TTL_HOURS}
+      LLM_PROVIDER: ${LLM_PROVIDER}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL}
+      OPENAI_MODEL: ${OPENAI_MODEL}
+    depends_on:
+      - db
+      - redis
+
+  beat:
+    build: ./backend
+    command: ["celery","-A","app.worker.celery_app","beat","--loglevel=INFO"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      MDC_ARCGIS_URL: ${MDC_ARCGIS_URL}
+      MIAMI_ARCGIS_URL: ${MIAMI_ARCGIS_URL}
+      TASKS_REDIS_URL: ${TASKS_REDIS_URL}
+      ADMIN_API_KEY: ${ADMIN_API_KEY}
+      DBPR_CACHE_TTL_HOURS: ${DBPR_CACHE_TTL_HOURS}
+      LLM_PROVIDER: ${LLM_PROVIDER}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL}
+      OPENAI_MODEL: ${OPENAI_MODEL}
+    depends_on:
+      - db
+      - redis
+
+  web:
+    build: ./frontend
+    environment:
+      NEXT_PUBLIC_API_BASE: ${NEXT_PUBLIC_API_BASE}
+      NEXT_PUBLIC_MAPBOX_TOKEN: ${NEXT_PUBLIC_MAPBOX_TOKEN}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  dbdata:
